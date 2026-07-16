@@ -1,0 +1,16 @@
+[project]
+name = "qwen-clothing-benchmark"
+version = "0.1.0"
+description = "Cold-load and vision-to-JSON benchmark for Qwen3.6-27B on llama.cpp"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.28.1,<1",
+  "jsonschema>=4.25.1,<5",
+]
+
+[project.scripts]
+qwen-clothing-bench = "benchmark:main"
+
+[tool.uv]
+package = false
+

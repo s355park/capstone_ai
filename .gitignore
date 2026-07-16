@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local benchmark artifacts and Codex workspace data
+results/
+outputs/
+work/
+.agents/
+.codex/
+
