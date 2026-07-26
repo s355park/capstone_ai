@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.pyc
+results
+outputs
+work
+.agents
+.codex

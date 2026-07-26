@@ -1,0 +1,33 @@
+{
+  "input": {
+    "prompt": "Suggest a smart-casual summer outfit for an outdoor dinner.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "outfit",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "outfit_name": {"type": "string"},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "garment": {"type": "string"},
+                  "color": {"type": "string"}
+                },
+                "required": ["garment", "color"],
+                "additionalProperties": false
+              }
+            },
+            "notes": {"type": "string"}
+          },
+          "required": ["outfit_name", "items", "notes"],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}
