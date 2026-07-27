@@ -54,8 +54,12 @@ class ResponseFormatTests(unittest.TestCase):
             },
             llm,
         )
-        self.assertEqual(result["choices"][0]["message"]["content"], '{"name":"jacket"}')
+        self.assertEqual(result["content"], '{"name":"jacket"}')
         self.assertEqual(result["parsed"], {"name": "jacket"})
+        self.assertEqual(
+            result["usage"],
+            {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        )
         self.assertEqual(
             llm.arguments["response_format"],
             {"type": "json_object", "schema": SCHEMA},
@@ -174,6 +178,12 @@ class ResponseFormatTests(unittest.TestCase):
                 }
             )
         self.assertEqual(result["error"]["type"], "inference_error")
+
+    def test_handler_returns_unexpected_errors_as_structured_output(self) -> None:
+        with patch("serverless_worker.get_model", side_effect=ValueError("vision failed")):
+            result = handler({"input": {"prompt": "Describe it"}})
+        self.assertEqual(result["error"]["type"], "inference_error")
+        self.assertEqual(result["error"]["message"], "ValueError: vision failed")
 
 
 if __name__ == "__main__":

@@ -190,8 +190,9 @@ def process_job(job: dict[str, Any], llm: Any) -> dict[str, Any]:
         raise RuntimeError("llama.cpp unexpectedly returned a streaming response")
 
     if response_format is not None:
+        content = _assistant_content(response)
         try:
-            parsed = json.loads(_assistant_content(response))
+            parsed = json.loads(content)
         except json.JSONDecodeError as exc:
             raise RuntimeError("llama.cpp returned invalid JSON despite constrained decoding") from exc
         if schema is not None:
@@ -201,7 +202,18 @@ def process_job(job: dict[str, Any], llm: Any) -> dict[str, Any]:
                 raise RuntimeError(
                     f"llama.cpp output failed JSON Schema validation: {exc.message}"
                 ) from exc
-        response["parsed"] = parsed
+        # Return a deliberately small JSON-native envelope. Some multimodal
+        # completion responses contain implementation-specific values that the
+        # RunPod SDK cannot serialize, which otherwise produces a completed job
+        # with a missing output field.
+        result: dict[str, Any] = {
+            "content": content,
+            "parsed": parsed,
+        }
+        usage = response.get("usage")
+        if isinstance(usage, dict):
+            result["usage"] = usage
+        return result
 
     return response
 
@@ -221,6 +233,13 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
             "error": {
                 "type": "inference_error",
                 "message": str(exc),
+            }
+        }
+    except Exception as exc:
+        return {
+            "error": {
+                "type": "inference_error",
+                "message": f"{type(exc).__name__}: {exc}",
             }
         }
 
