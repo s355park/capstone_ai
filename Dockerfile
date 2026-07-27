@@ -17,7 +17,7 @@ RUN uv sync --frozen --no-dev
 RUN uv pip install "runpod==1.9.1"
 COPY serverless_worker.py ./
 COPY tests ./tests
-RUN python -m unittest discover -s tests -v
+RUN /app/.venv/bin/python -m unittest discover -s tests -v
 
 FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
 
@@ -37,4 +37,4 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY handler.py serverless_worker.py clothing.schema.json ./
 
-CMD ["python", "handler.py"]
+CMD ["/app/.venv/bin/python", "handler.py"]
