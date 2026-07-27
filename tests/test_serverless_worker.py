@@ -80,7 +80,6 @@ class ResponseFormatTests(unittest.TestCase):
             {
                 "input": {
                     "messages": [{"role": "user", "content": content}],
-                    "response_format": {"type": "json_object", "schema": SCHEMA},
                 }
             },
             llm,
@@ -94,7 +93,6 @@ class ResponseFormatTests(unittest.TestCase):
                 "input": {
                     "prompt": "Describe the garment",
                     "image_url": "data:image/jpeg;base64,AAAA",
-                    "response_format": {"type": "json_object", "schema": SCHEMA},
                 }
             },
             llm,
@@ -114,6 +112,36 @@ class ResponseFormatTests(unittest.TestCase):
                 }
             ],
         )
+
+    def test_multimodal_schema_uses_vision_then_constrained_generation(self) -> None:
+        class FakeVisionLlama:
+            def __init__(self) -> None:
+                self.calls = []
+
+            def create_chat_completion(self, **kwargs):
+                self.calls.append(kwargs)
+                content = "blue denim trousers" if len(self.calls) == 1 else '{"name":"jeans"}'
+                return {
+                    "choices": [{"message": {"role": "assistant", "content": content}}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                }
+
+        llm = FakeVisionLlama()
+        result = process_job(
+            {
+                "input": {
+                    "prompt": "Describe the garment",
+                    "image_url": "data:image/jpeg;base64,AAAA",
+                    "response_format": {"type": "json_object", "schema": SCHEMA},
+                }
+            },
+            llm,
+        )
+        self.assertEqual(result["parsed"], {"name": "jeans"})
+        self.assertEqual(len(llm.calls), 2)
+        self.assertNotIn("response_format", llm.calls[0])
+        self.assertEqual(llm.calls[1]["response_format"], {"type": "json_object", "schema": SCHEMA})
+        self.assertIn("blue denim trousers", llm.calls[1]["messages"][0]["content"])
 
     def test_text_prompt_creates_a_user_message(self) -> None:
         llm = FakeLlama()

@@ -156,6 +156,34 @@ def _messages_from_input(job_input: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"role": "user", "content": content}]
 
 
+def _contains_media(messages: list[dict[str, Any]]) -> bool:
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, list) and any(
+            isinstance(item, dict) and item.get("type") in {"image_url", "audio_url", "video_url"}
+            for item in content
+        ):
+            return True
+    return False
+
+
+def _text_instructions(messages: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            parts.extend(
+                item["text"]
+                for item in content
+                if isinstance(item, dict)
+                and item.get("type") == "text"
+                and isinstance(item.get("text"), str)
+            )
+    return "\n".join(parts)
+
+
 def process_job(job: dict[str, Any], llm: Any) -> dict[str, Any]:
     job_input = job.get("input")
     if not isinstance(job_input, dict):
@@ -184,6 +212,29 @@ def process_job(job: dict[str, Any], llm: Any) -> dict[str, Any]:
     )
     if response_format is not None:
         completion_args["response_format"] = response_format
+
+    if response_format is not None and _contains_media(messages):
+        # The current Qwen3.6 llama.cpp multimodal path can process images or
+        # apply a JSON grammar reliably, but combining both in the same native
+        # generation can return no serializable output. Keep one loaded model
+        # and perform vision extraction followed by constrained normalization.
+        vision_args = dict(completion_args)
+        vision_args.pop("response_format", None)
+        vision_response = llm.create_chat_completion(**vision_args)
+        if not isinstance(vision_response, dict):
+            raise RuntimeError("llama.cpp unexpectedly returned a streaming vision response")
+        observation = _assistant_content(vision_response)
+        completion_args["messages"] = [
+            {
+                "role": "user",
+                "content": (
+                    "Return only JSON matching the requested schema. Use the original task "
+                    "and the visual observation below. Do not add facts that are not supported.\n\n"
+                    f"Original task:\n{_text_instructions(messages)}\n\n"
+                    f"Visual observation:\n{observation}"
+                ),
+            }
+        ]
 
     response = llm.create_chat_completion(**completion_args)
     if not isinstance(response, dict):
