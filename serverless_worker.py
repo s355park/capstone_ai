@@ -228,8 +228,7 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
 def main() -> None:
     import runpod
 
-    # Load before accepting work so startup failures do not consume a job.
-    get_model()
+    # Register immediately; get_model() loads once when the first job arrives.
     runpod.serverless.start({"handler": handler})
 
 

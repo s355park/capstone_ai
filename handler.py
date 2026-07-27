@@ -6,10 +6,10 @@ recognize the repository as a queue-based Serverless worker.
 
 import runpod
 
-from serverless_worker import get_model, handler
+from serverless_worker import handler
 
 
 if __name__ == "__main__":
-    # Warm the model before the worker accepts its first job.
-    get_model()
+    # Register immediately. The handler lazy-loads the model on the first job,
+    # allowing RunPod to finish worker initialization and track model startup.
     runpod.serverless.start({"handler": handler})
