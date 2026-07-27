@@ -35,6 +35,6 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY serverless_worker.py clothing.schema.json ./
+COPY handler.py serverless_worker.py clothing.schema.json ./
 
-CMD ["python", "-m", "serverless_worker"]
+CMD ["python", "handler.py"]
