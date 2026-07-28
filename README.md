@@ -1,7 +1,89 @@
-# Qwen3.6 clothing benchmark
+# Qwen3.6 clothing Serverless worker
 
 An in-process Python benchmark for extracting schema-valid clothing metadata
 from an image with a Qwen3.6 27B Q4 GGUF model.
+
+## Team member quick start
+
+The deployed RunPod Serverless endpoint is:
+
+```text
+ac1g1mghsjdn9p
+```
+
+Ask the endpoint owner for a dedicated restricted RunPod API key. The key
+should have these permissions:
+
+- `api.runpod.io/graphql`: `None`
+- `api.runpod.ai`: `Restricted`
+- `capstone_ai`: `Read / Write`
+- All other endpoints: `None`
+
+Treat the key like a password. Do not paste it into source code, commit it, or
+put it in a shared `.env` file. Calls made with the key are billed to the RunPod
+account that owns the endpoint.
+
+### Exact jeans image test
+
+The successful deployment test used the public image at
+[`https://upload.wikimedia.org/wikipedia/commons/5/5a/Jeans.jpg`](https://commons.wikimedia.org/wiki/File:Jeans.jpg)
+and this exact prompt:
+
+```text
+Analyze the single garment in this image for wardrobe calibration. Return garment_type as Top or Bottom, a short display name, and exactly three tags in this order: primary_colour, pattern, fabric. Use lowercase tag values. Confidence must be between 0 and 1.
+```
+
+The complete request, including the strict JSON Schema, is stored in
+[`examples/jeans-test-request.json`](examples/jeans-test-request.json). From the
+repository root, run it in Windows PowerShell with:
+
+```powershell
+$secureKey = Read-Host "RunPod API key" -AsSecureString
+$runpodKey = [Net.NetworkCredential]::new("", $secureKey).Password
+$endpointId = "ac1g1mghsjdn9p"
+$body = Get-Content -Raw ".\examples\jeans-test-request.json"
+
+$response = Invoke-RestMethod `
+  -Method Post `
+  -Uri "https://api.runpod.ai/v2/$endpointId/runsync" `
+  -Headers @{ Authorization = "Bearer $runpodKey" } `
+  -ContentType "application/json" `
+  -Body $body
+
+$response.output.parsed | ConvertTo-Json -Depth 20
+```
+
+The verified response was:
+
+```json
+{
+  "garment": {
+    "garment_type": "Bottom",
+    "name": "Blue Denim Jeans"
+  },
+  "tags": [
+    {
+      "confidence": 0.98,
+      "tag_key": "primary_colour",
+      "tag_val": "blue"
+    },
+    {
+      "confidence": 0.98,
+      "tag_key": "pattern",
+      "tag_val": "solid"
+    },
+    {
+      "confidence": 0.98,
+      "tag_key": "fabric",
+      "tag_val": "denim"
+    }
+  ]
+}
+```
+
+The model fills only the computer-vision-owned metadata. The coordinator or
+backend must supply `garment_id`, `user_id`, `location_index`, `image_url`, and
+each `tag_id` before inserting the records into the database.
 
 The benchmark uses `llama-cpp-python` directly. It does not require or start a
 `llama-server` process, open a local port, or send the image over HTTP.
@@ -134,8 +216,8 @@ For convenience, `input.prompt` creates one user message. Adding
 history; do not combine the two input styles in one request.
 
 For constrained requests, use `output.parsed` as the ready-to-use validated JSON
-object. The original JSON string remains in
-`output.choices[0].message.content`, and token counts remain in `output.usage`.
+object. The original JSON string is in `output.content`, and token counts are in
+`output.usage`.
 
 After deploying, send `runpod-smoke-test.json` to the synchronous endpoint:
 
@@ -147,11 +229,12 @@ curl -X POST "https://api.runpod.ai/v2/YOUR_ENDPOINT_ID/runsync" \
 ```
 
 The RunPod response should have `COMPLETED` status and its `output` should be an
-OpenAI-style chat completion whose `choices[0].message.content` is a JSON string
-matching the schema. Container builds run the mocked handler tests, while the
-smoke test verifies the real CUDA/model/constrained-decoding path on RunPod.
+object containing `content`, `parsed`, and `usage`. `output.parsed` is the JSON
+object validated against the supplied schema. Container builds run the mocked
+handler tests, while the smoke test verifies the real
+CUDA/model/constrained-decoding path on RunPod.
 
-This endpoint constrains JSON in `message.content`. That is suitable for typed
-extraction and for generating an argument object that your application passes to
-a function. It does not currently return OpenAI `message.tool_calls` objects or
-execute tools.
+This endpoint constrains JSON during generation and returns the validated object
+in `output.parsed`. That is suitable for typed extraction and for generating an
+argument object that your application passes to a function. It does not
+currently return OpenAI `message.tool_calls` objects or execute tools.
