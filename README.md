@@ -238,3 +238,56 @@ This endpoint constrains JSON during generation and returns the validated object
 in `output.parsed`. That is suitable for typed extraction and for generating an
 argument object that your application passes to a function. It does not
 currently return OpenAI `message.tool_calls` objects or execute tools.
+
+## Testing with a local image
+
+Postman cannot base64-encode a local file into a JSON body, so use the
+`build-image-request.sh` helper to turn an image into a ready-to-send request,
+then post it with `curl`. It embeds the image as a `data:` URL and includes the
+strict clothing schema so the request takes the working constrained path.
+
+```bash
+./build-image-request.sh /path/to/photo.jpg image-request.json
+
+curl -X POST "https://api.runpod.ai/v2/ac1g1mghsjdn9p/runsync" \
+  -H "Authorization: Bearer $RUNPOD_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data @image-request.json
+```
+
+The endpoint accepts JPG and PNG (llama.cpp decodes via stb_image). WebP, HEIC,
+and AVIF are not decodable and must be converted first. On macOS, `sips` handles
+both conversion and resizing:
+
+```bash
+sips -s format jpeg -Z 1024 photo.heic --out photo.jpg
+```
+
+### Downsize before sending
+
+**Resize large photos to ~768–1024px on the longest side before sending.** A
+full-resolution phone photo (e.g. 5712×4284, ~24 MP) overloads the worker: the
+job returns `COMPLETED` but with **no `output` field**, because the oversized
+image exhausts the worker before it can serialize a result. The failure is
+silent — the response looks successful but the `output` is simply absent.
+
+Verified with the same image and schema:
+
+| Image | Request size | Result |
+| --- | --- | --- |
+| 5712×4284 (~24 MP) | ~4 MB | `COMPLETED`, no `output` |
+| 768px longest side | ~80 KB | `COMPLETED`, full `output.parsed` |
+
+The coordinator's camera captures at 1280×720 (~0.9 MP), which is well within
+the safe range and needs no resizing. Only manually-supplied full-resolution
+photos hit this limit.
+
+### Async fallback
+
+`runsync` returns early with `{"status": "IN_QUEUE", "id": ...}` when the worker
+is cold or busy. Poll for the result with the returned id:
+
+```bash
+curl "https://api.runpod.ai/v2/ac1g1mghsjdn9p/status/JOB_ID" \
+  -H "Authorization: Bearer $RUNPOD_API_KEY"
+```

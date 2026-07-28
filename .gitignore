@@ -9,3 +9,6 @@ work/
 .agents/
 .codex/
 
+# Generated image request payloads (contain embedded base64 images)
+image-request*.json
+
